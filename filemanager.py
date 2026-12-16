@@ -5,6 +5,7 @@ pour cibler précisément les tests de couverture et de mutation.
 """
 import os
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 
 # ---------------------------------------------------------------------------
@@ -124,9 +125,9 @@ class FileManager:
                     always_ignore = True
                     continue
                 if choice == ErrorChoice.CANCEL:
-                    self._rollback(undo_stack)
+                    undone = self._rollback(undo_stack)
                     self.ui.show_message(
-                        f"{operation} cancelled, {len(undo_stack)} operation(s) rolled back")
+                        f"{operation} cancelled, {undone} operation(s) rolled back")
                     return None
                 # STOP (ou choix inconnu) : on s'arrête, ce qui est fait reste fait
                 self.ui.show_message(f"{operation} stopped")
@@ -135,11 +136,15 @@ class FileManager:
         return len(undo_stack)
 
     def _rollback(self, undo_stack):
+        """Annule les opérations en ordre inverse, renvoie le nombre d'annulations réussies"""
+        undone = 0
         for undo in reversed(undo_stack):
             try:
                 undo()
+                undone += 1
             except Exception as e:
                 self.ui.show_message(f"Rollback error: {e}")
+        return undone
 
     def _check_destination(self, destination):
         """Une destination qui n'est pas un dossier existant est refusée
@@ -205,7 +210,8 @@ class FileManager:
 
         Chaque élément est d'abord déplacé dans sa propre corbeille temporaire
         (pas de collision entre fichiers de même nom), ce qui permet le
-        rollback ; les corbeilles sont vidées à la fin de l'opération.
+        rollback ; les corbeilles sont vidées à la fin de l'opération, sauf
+        celles dont l'élément n'a pas pu être restauré (sinon il serait perdu).
         """
         trashes = []
 
@@ -215,7 +221,14 @@ class FileManager:
             trashes.append(trash)
             origin = os.path.dirname(file)
             trashed = self.writer.move(file, trash)
-            return lambda: self.writer.move(trashed, origin)
+
+            def restore():
+                try:
+                    self.writer.move(trashed, origin)
+                except Exception as e:
+                    trashes.remove(trash)
+                    raise OSError(f"{file} not restored, kept in {trash}: {e}") from e
+            return restore
 
         done = self._run("Delete", action)
         for trash in trashes:
@@ -229,8 +242,6 @@ class FileManager:
 
 def _is_same_or_inside(path, folder):
     """True si path est folder lui-même ou se trouve dans folder"""
-    path, folder = os.path.normpath(path), os.path.normpath(folder)
-    try:
-        return os.path.commonpath([path, folder]) == folder
-    except ValueError:  # lecteurs différents (Windows) ou chemins mélangés
-        return False
+    # chemins absolus : la destination saisie par l'utilisateur peut être relative
+    path, folder = Path(os.path.abspath(path)), Path(os.path.abspath(folder))
+    return folder in (path, *path.parents)

@@ -56,6 +56,8 @@ Défauts révélés par les tests puis corrigés dans `FileManager` :
 | Suppression de fichiers de même nom | collision dans la corbeille (rollback faux) | une corbeille par élément |
 | Erreur au vidage de la corbeille | exception non gérée | message `Trash cleanup error` |
 | Copie d'un dossier (`OsFileSystem`) | impossible (`copy2`) | `copytree` |
+| Annulation d'une suppression dont la restauration échoue | corbeille vidée quand même : fichier **perdu** | corbeille conservée, emplacement indiqué à l'utilisateur |
+| Dossier copié/déplacé dans lui-même via une destination relative | contrôle contourné | chemins comparés en absolu, erreur `ValueError` |
 
 ## Étape 3 - Couverture et tests de mutation
 
@@ -74,6 +76,7 @@ Rapport détaillé dans `htmlcov/index.html`.
 |---|---|---|
 | 1er passage : 99 % | `except ValueError` de `_is_same_or_inside` | situation réelle non testée (destination relative, ou autre lecteur sous Windows) : test ajouté |
 | 2e passage : **100 %** lignes et branches | - | - |
+| après correction de la destination relative : **100 %** | - | `except ValueError` devenu superflu (chemins comparés en absolu) : retiré |
 
 ### Tests de mutation (Cosmic Ray)
 
@@ -93,6 +96,7 @@ cr-html session.sqlite > mutation.html             # rapport HTML
 |---|---|---|---|
 | 1er | 85 | 64 | 21 (une issue par mutant : #1 à #21) |
 | après corrections | 85 | 81 | 4 (équivalents, non pertinents) |
+| après correction du rollback et de la destination relative | 81 | 78 | 3 (équivalents, #18 à #20) |
 
 | Issues | Mutant survivant | Pertinent | Traitement |
 |---|---|---|---|
@@ -100,4 +104,4 @@ cr-html session.sqlite > mutation.html             # rapport HTML
 | #14, #15 | `IGNORE = -1`, `CANCEL = 4` | oui | test des valeurs 0-3 de `ErrorChoice` (contrat avec la console) |
 | #16, #17 | `choice == IGNORE / ALWAYS_IGNORE` remplacé par `<=` | oui | test d'un choix négatif (doit stopper) |
 | #18 à #20 | `==` remplacé par `is` sur les choix | non | équivalent : CPython met en cache les petits entiers |
-| #21 | `commonpath(...) == folder` remplacé par `>=` | non | équivalent : `commonpath` est un préfixe de `folder`, `>=` n'est vrai qu'en cas d'égalité |
+| #21 | `commonpath(...) == folder` remplacé par `>=` | non | équivalent : `commonpath` est un préfixe de `folder`, `>=` n'est vrai qu'en cas d'égalité ; ligne supprimée depuis, le mutant n'existe plus |

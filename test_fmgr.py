@@ -276,7 +276,7 @@ class TestCopy(FileManagerTestCase):
         self.assertFiles('/a/dd/d/z.txt')
 
     def test_copy_folder_to_relative_destination(self):
-        # chemin relatif + chemin absolu : os.path.commonpath lève ValueError
+        # chemin relatif + chemin absolu, sans rapport entre eux : copie autorisée
         self.make(dict(FILES, **{'b': 'dir'}), ['/a/d'])
         self.manager.copy_files('b')
         self.assertEqual(self.ui.errors, [])
@@ -577,6 +577,20 @@ class TestErrorChoice(FileManagerTestCase):
         self.manager.copy_files('/b')
         self.assertIn("Rollback error: Locked: /b/2.txt", self.ui.messages)
         self.assertNoFiles('/b/1.txt')  # le rollback a continué après l'erreur
+        # seule l'annulation réussie est comptée
+        self.assertIn("Copy cancelled, 1 operation(s) rolled back", self.ui.messages)
+
+    def test_cancel_delete_keeps_trash_of_files_not_restored(self):
+        # sans contrôle, la corbeille était vidée : le fichier était perdu
+        self.make(self.FILES, self.SELECTED, failing={'/a/3.txt', '/tmp/trash1/1.txt'},
+                  choices=[ErrorChoice.CANCEL])
+        self.manager.delete_files()
+        self.assertFiles('/tmp/trash1/1.txt', '/a/2.txt')
+        self.assertNoFiles('/tmp/trash2', '/tmp/trash3')  # les autres corbeilles sont vidées
+        self.assertEqual(self.ui.messages, [
+            "Rollback error: /a/1.txt not restored, kept in /tmp/trash1: "
+            "Locked: /tmp/trash1/1.txt",
+            "Delete cancelled, 1 operation(s) rolled back"])
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 """Tests d'intégration : FileManager avec le vrai système de fichiers (OsFileSystem)
 dans un dossier temporaire fourni par pytest (tmp_path)."""
+import os
+
 import pytest
 
 from filemanager import FileManager, ErrorChoice
@@ -51,6 +53,18 @@ def test_move_folder_into_itself_is_refused(tree):
     fm.move_files(str(tree / 'a' / 'd'))
     assert ui.errors[0][2] == 'ValueError'
     assert (tree / 'a' / 'd' / 'z.txt').exists()
+
+
+@pytest.mark.parametrize('operation', ['copy_files', 'move_files'])
+@pytest.mark.parametrize('destination', ['d', os.path.join('d', 'sub')])
+def test_folder_into_itself_with_relative_destination_is_refused(
+        tree, monkeypatch, operation, destination):
+    (tree / 'a' / 'd' / 'sub').mkdir()
+    monkeypatch.chdir(tree / 'a')
+    fm, ui = manager([tree / 'a' / 'd'], choices=[ErrorChoice.IGNORE])
+    getattr(fm, operation)(destination)
+    assert [error[2] for error in ui.errors] == ['ValueError']
+    assert sorted(p.name for p in (tree / 'a' / 'd').rglob('*')) == ['sub', 'z.txt']
 
 
 def test_delete_then_cancel_restores(tree):
